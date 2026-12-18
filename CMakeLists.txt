@@ -1,118 +1,123 @@
-cmake_minimum_required(VERSION 3.20)
-include(FetchContent)
+cmake_minimum_required(VERSION 3.24)
 
 project(vulkan-starter-app LANGUAGES C CXX)
 
-add_executable(${PROJECT_NAME} source/main.cpp source/graphics_internal.cpp source/graphics.cpp source/application.cpp)
+include(FetchContent)
 
-if(LINUX)
-	target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-elseif(APPLE)
-	target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-elseif(MSVC)
-	target_compile_options(${PROJECT_NAME} PRIVATE /W4 /wd4201 /utf-8)
-	# target_link_options(${PROJECT_NAME} PRIVATE /subsystem:windows /entry:mainCRTStartup)
-	target_compile_definitions(${PROJECT_NAME} PRIVATE -D_USE_MATH_DEFINES)
-else()
-	message(FATAL_ERROR "${CMAKE_SYSTEM_NAME} is not supported")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+    set(lab_compile_options /W4 /wd4201 /utf-8)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    set(lab_compile_options -Wall -Wextra -Wno-missing-field-initializers)
 endif()
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD_REQUIRED TRUE CXX_STANDARD 20)
-
-FetchContent_Declare(
-	glfw
-	GIT_REPOSITORY https://github.com/glfw/glfw.git
-	GIT_TAG 3.5.1
-)
-
-FetchContent_Declare(
-	vk-bootstrap
-	GIT_REPOSITORY https://github.com/charles-lunarg/vk-bootstrap.git
-	GIT_TAG v1.4.321
-)
-
-FetchContent_Declare(
-	VulkanMemoryAllocator
-	GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
-	GIT_TAG v3.4.0
-)
-
-FetchContent_Declare(
-	glm
-	GIT_REPOSITORY https://github.com/g-truc/glm.git
-	GIT_TAG 1.0.1
-)
-
-FetchContent_Declare(
-	imgui
-	GIT_REPOSITORY https://github.com/ocornut/imgui.git
-	GIT_TAG v1.92.9
-)
-
-find_package(Vulkan REQUIRED)
+find_package(Vulkan 1.4.321 REQUIRED OPTIONAL_COMPONENTS glslc glslangValidator)
+if(TARGET Vulkan::glslc)
+    set(shader_compiler Vulkan::glslc)
+    set(shader_options --target-env=vulkan1.3)
+elseif(TARGET Vulkan::glslangValidator)
+    set(shader_compiler Vulkan::glslangValidator)
+    set(shader_options -V --target-env vulkan1.3)
+else()
+    message(FATAL_ERROR "Install glslc or glslangValidator from the Vulkan SDK.")
+endif()
 
 set(GLFW_LIBRARY_TYPE STATIC)
 set(GLFW_BUILD_EXAMPLES OFF)
 set(GLFW_BUILD_TESTS OFF)
 set(GLFW_BUILD_DOCS OFF)
+set(GLFW_INSTALL OFF)
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(
-	glfw
-	vk-bootstrap
-	VulkanMemoryAllocator
-	glm
-	imgui
+FetchContent_Declare(glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG 3.5.1
+    GIT_SHALLOW TRUE
 )
 
-target_link_libraries(${PROJECT_NAME} PRIVATE
-	glfw
-	Vulkan::Vulkan
-	vk-bootstrap::vk-bootstrap
-	GPUOpen::VulkanMemoryAllocator
-	glm::glm
+FetchContent_Declare(vk-bootstrap
+    GIT_REPOSITORY https://github.com/charles-lunarg/vk-bootstrap.git
+    GIT_TAG v1.4.321
+    GIT_SHALLOW TRUE
 )
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders/")
-
-target_include_directories(${PROJECT_NAME} PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_sources(${PROJECT_NAME} PRIVATE
-	${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
-	${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
-	${imgui_SOURCE_DIR}/imgui.cpp
-	${imgui_SOURCE_DIR}/imgui_draw.cpp
-	${imgui_SOURCE_DIR}/imgui_tables.cpp
-	${imgui_SOURCE_DIR}/imgui_widgets.cpp
-	${imgui_SOURCE_DIR}/imgui_demo.cpp
+FetchContent_Declare(VulkanMemoryAllocator
+    GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+    GIT_TAG v3.4.0
+    GIT_SHALLOW TRUE
 )
 
-# Compile shaders
-find_program(GLSLC_FOUND glslc)
-if(GLSLC_FOUND)
-	set(_SHADER_BINARIES)
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG 1.0.1
+    GIT_SHALLOW TRUE
+)
 
-	macro(compile_shader SHADER_FILE)
-		set(SHADER_SOURCE ${CMAKE_SOURCE_DIR}/shaders/${SHADER_FILE})
-		set(SHADER_BINARY ${SHADER_FILE}.spv)
-		set(SHADER_BINARY_PATH ${CMAKE_SOURCE_DIR}/shaders/${SHADER_BINARY})
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.92.9
+    GIT_SHALLOW TRUE
+)
 
-		add_custom_command(
-			OUTPUT ${SHADER_BINARY_PATH}
-			COMMAND glslc ${SHADER_SOURCE} -o ${SHADER_BINARY_PATH}
-			DEPENDS ${SHADER_SOURCE}
-			COMMENT "Compiling ${SHADER_FILE} shader"
-		)
+FetchContent_Declare(stb
+    URL https://codeload.github.com/nothings/stb/zip/f0569113c93ad095470c54bf34a17b36646bbbb5
+)
 
-		list(APPEND _SHADER_BINARIES ${SHADER_BINARY_PATH})
-	endmacro()
+FetchContent_MakeAvailable(glfw vk-bootstrap VulkanMemoryAllocator glm imgui stb)
 
-	# To compile shader file, use compile_shader function with a file name
-	# of a shader inside shaders directory. See example below:
-
-	# compile_shader(example.vert)
-	# compile_shader(example.frag)
-	compile_shader(basic.vert)
-	compile_shader(basic.frag)
-
-	add_custom_target(shaders DEPENDS ${_SHADER_BINARIES})
-	add_dependencies(${PROJECT_NAME} shaders)
+add_library(lab_framework STATIC
+    source/graphics_internal.cpp
+    source/graphics.cpp
+    source/texture_reader.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+)
+if(MSVC)
+    target_compile_options(lab_framework PRIVATE /wd4201 /utf-8)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(lab_framework PRIVATE -Wno-nullability-completeness)
 endif()
+target_include_directories(lab_framework PUBLIC "${imgui_SOURCE_DIR}" PRIVATE "${stb_SOURCE_DIR}")
+target_link_libraries(lab_framework PUBLIC
+    glfw Vulkan::Vulkan vk-bootstrap::vk-bootstrap GPUOpen::VulkanMemoryAllocator glm::glm
+)
+
+set(runtime_dir "${CMAKE_CURRENT_BINARY_DIR}/bin")
+configure_file(texture.png "${runtime_dir}/texture.png" COPYONLY)
+
+function(compile_shader source output number)
+    set(source_path "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${source}")
+    add_custom_command(
+        OUTPUT "${runtime_dir}/${output}"
+        COMMAND ${shader_compiler} ${shader_options} "-DLAB=${number}"
+                "${source_path}" -o "${runtime_dir}/${output}"
+        DEPENDS "${source_path}"
+        VERBATIM
+    )
+endfunction()
+
+foreach(number RANGE 1 4)
+    set(target "lab${number}")
+    compile_shader(basic.vert "${target}.vert.spv" ${number})
+    compile_shader(basic.frag "${target}.frag.spv" ${number})
+    set(shader_files "${runtime_dir}/${target}.vert.spv" "${runtime_dir}/${target}.frag.spv")
+    if(number EQUAL 4)
+        compile_shader(shadow.vert "shadow.vert.spv" 4)
+        list(APPEND shader_files "${runtime_dir}/shadow.vert.spv")
+    endif()
+
+    add_custom_target(${target}_shaders DEPENDS ${shader_files})
+    add_executable(${target} source/main.cpp source/application.cpp)
+    add_dependencies(${target} ${target}_shaders)
+    target_compile_options(${target} PRIVATE ${lab_compile_options})
+    target_compile_definitions(${target} PRIVATE LAB=${number} GLM_FORCE_DEPTH_ZERO_TO_ONE)
+    target_link_libraries(${target} PRIVATE lab_framework)
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${runtime_dir}/$<0:>")
+endforeach()

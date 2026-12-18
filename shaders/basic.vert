@@ -1,23 +1,43 @@
 #version 450
 
-// Входы из вершинного буфера (номера location такие же, как в описании вершины в C++)
-layout(location = 0) in vec3 in_position;
-layout(location = 1) in vec3 in_color;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+#if LAB >= 3
+layout(location = 2) in vec2 uv;
+#endif
 
-// Uniform-буфер объекта: набор дескрипторов 0, привязка 0.
-// Порядок полей такой же, как в struct Uniforms в application.cpp
-layout(set = 0, binding = 0) uniform Uniforms {
-	mat4 model;
-	mat4 view;
-	mat4 projection;
-	vec4 color;
-} u;
+layout(set = 0, binding = 0, std140) uniform Scene {
+    mat4 viewProjection;
+    mat4 lightViewProjection;
+    vec4 cameraPosition;
+    vec4 lightDirection;
+    vec4 lightColor;
+    vec4 ambient;
+} scene;
 
-layout(location = 0) out vec3 v_color;
+layout(set = 0, binding = 1, std140) uniform Model {
+    mat4 transform;
+    mat4 normalTransform;
+    vec4 albedo;
+    vec4 specular;
+} model;
+
+layout(location = 0) out vec3 worldNormal;
+#if LAB >= 2
+layout(location = 1) out vec3 worldPosition;
+#endif
+#if LAB >= 3
+layout(location = 2) out vec2 textureUv;
+#endif
 
 void main() {
-	gl_Position = u.projection * u.view * u.model * vec4(in_position, 1.0);
-
-	// Цвет вершины умножаем на цвет объекта, выбранный в интерфейсе
-	v_color = in_color * u.color.rgb;
+    vec4 world = model.transform * vec4(position, 1.0);
+    gl_Position = scene.viewProjection * world;
+    worldNormal = mat3(model.normalTransform) * normal;
+#if LAB >= 2
+    worldPosition = world.xyz;
+#endif
+#if LAB >= 3
+    textureUv = uv;
+#endif
 }

@@ -1,103 +1,96 @@
-#include <cstdint>
-#include <climits>
-
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 
+#ifndef GLFW_INCLUDE_NONE
 #define GLFW_INCLUDE_NONE
+#endif
 #include <GLFW/glfw3.h>
 
 #include <imgui.h>
 #include <backends/imgui_impl_glfw.h>
+#include <backends/imgui_impl_vulkan.h>
 
-#include "graphics_internal.hpp"
 #include "application.hpp"
+#include "graphics_internal.hpp"
 
-namespace {
-
-constexpr int32_t default_window_width = 1280;
-constexpr int32_t default_window_height = 720;
-
-constexpr char default_window_title[] = "Vulkan Starter App";
-
-GLFWwindow* glfw_window;
-
-} // namespace
-
-int main() {
-	int status = EXIT_SUCCESS;
-
-	if (!glfwInit()) {
+int main(int argc, char** argv) {
+	if (argc == 0 || !glfwInit()) {
 		std::cerr << "Failed to initialize GLFW\n";
 		return EXIT_FAILURE;
 	}
-
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-
-	glfw_window = glfwCreateWindow(default_window_width, default_window_height,
-	                               default_window_title, nullptr, nullptr);
-	if (glfw_window == nullptr) {
-		status = EXIT_FAILURE;
-		goto err_null_window;
+	const auto title = "CG Lab " + std::to_string(LAB) + " - Octahedron";
+	GLFWwindow* window = glfwCreateWindow(1280, 720, title.c_str(), nullptr, nullptr);
+	if (!window) {
+		std::cerr << "Failed to create a window\n";
+		glfwTerminate();
+		return EXIT_FAILURE;
 	}
 
-	glfwSetFramebufferSizeCallback(glfw_window, [](GLFWwindow*, int width, int height){
-		if (width == 0 || height == 0) {
-			return;
+	ImGui::CreateContext();
+	ImGui::GetIO().IniFilename = nullptr;
+	if (!ImGui_ImplGlfw_InitForVulkan(window, true)) {
+		std::cerr << "Failed to initialize ImGui for GLFW\n";
+		ImGui::DestroyContext();
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return EXIT_FAILURE;
+	}
+
+	int status = EXIT_SUCCESS;
+	bool application_started = false;
+	try {
+		if (!graphics::internal::initialize(window)) {
+			throw std::runtime_error("Failed to initialize graphics");
+		}
+		auto directory = std::filesystem::absolute(argv[0]).parent_path();
+		application_started = true;
+		if (!application::initialize(directory)) {
+			throw std::runtime_error("Failed to initialize the application");
 		}
 
-		graphics::internal::resize(width, height);
-	});
+		while (!glfwWindowShouldClose(window)) {
+			glfwPollEvents();
+			if (glfwWindowShouldClose(window)) {
+				break;
+			}
+			int width = 0;
+			int height = 0;
+			glfwGetFramebufferSize(window, &width, &height);
+			if (width == 0 || height == 0 || glfwGetWindowAttrib(window, GLFW_ICONIFIED)) {
+				glfwWaitEventsTimeout(0.1);
+				continue;
+			}
 
-	if (ImGui::CreateContext() == nullptr) {
-		std::cerr << "Failed to create ImGUI context\n";
+			const auto frame = graphics::internal::prepare();
+			if (!frame.command_buffer) {
+				continue;
+			}
+			ImGui_ImplVulkan_NewFrame();
+			ImGui_ImplGlfw_NewFrame();
+			ImGui::NewFrame();
+			application::update(glfwGetTime());
+			ImGui::Render();
+
+			application::render(frame);
+			graphics::internal::submitAndPresent();
+		}
+	} catch (const std::exception& error) {
+		std::cerr << error.what() << '\n';
 		status = EXIT_FAILURE;
-		goto err_imgui_init;
 	}
 
-	if (!ImGui_ImplGlfw_InitForVulkan(glfw_window, true)) {
-		std::cerr << "Failed to initialize ImGUI GLFW backend for Vulkan renderer\n";
-		status = EXIT_FAILURE;
-		goto err_imgui_glfw_init;
+	if (application_started) {
+		application::shutdown();
 	}
-
-	if (!graphics::internal::initialize(glfw_window)) {
-		std::cerr << "Failed to initialize graphics\n";
-		status = EXIT_FAILURE;
-		goto err_graphics_init;
-	}
-
-	if (!application::initialize()) {
-		std::cerr << "Failed to initialize application\n";
-		status = EXIT_FAILURE;
-		goto err_application_init;
-	}
-
-	while (!glfwWindowShouldClose(glfw_window)) {
-		const double time = glfwGetTime();
-
-		glfwPollEvents();
-		ImGui_ImplGlfw_NewFrame();
-
-		ImGui::NewFrame();
-		application::update(time);
-		ImGui::Render();
-
-		graphics::internal::FrameData fd = graphics::internal::prepare();
-		application::render(fd);
-		graphics::internal::submitAndPresent();
-	}
-
-	application::shutdown();
-err_application_init:
 	graphics::internal::shutdown();
-err_graphics_init:
 	ImGui_ImplGlfw_Shutdown();
-err_imgui_glfw_init:
 	ImGui::DestroyContext();
-err_imgui_init:
-	glfwDestroyWindow(glfw_window);
-err_null_window:
+	glfwDestroyWindow(window);
 	glfwTerminate();
-
-	return 0;
+	return status;
 }

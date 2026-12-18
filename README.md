@@ -1,13 +1,15 @@
-# 🌋 Vulkan Starter App
+# Computer Graphics. Labs 1–4
+
+[Описание на русском](README.ru.md) · [Отчёт по лабораторным № 1–4 (PDF)](CG_Labs_1-4.pdf)
 
 ## Getting started
 
-You need C++ compiler, Vulkan SDK and CMake installed before you can build this project.
+The four CGLab1 targets cover the regular octahedron, lighting, texture mapping and shadow mapping. Build them with CMake 3.24+, a C++20 compiler and Vulkan SDK 1.4.321+ with glslc or glslangValidator.
 
 This project uses C++20 standard and thus requires either of those compilers:
 - GCC 10.X
 - Clang 10
-- Microsoft Visual Studio 2019
+- Microsoft Visual Studio 2022
 
 This is officially tested on *Windows* and *GNU/Linux platforms*, no *macOS* support yet.
 If you have a working macOS solution of this code, consider submitting a PR so others
@@ -15,9 +17,9 @@ can build this example code without a hassle!
 
 <ins>**1. Downloading the repository**</ins>
 
-Start by cloning the repository with `git clone --depth 1 https://github.com/vladeemerr/vulkan-starter-app`
+Start by cloning the repository with `git clone --depth 1 https://github.com/srdag/CGLab1.git`
 
-This repository does not contain any submodules, it utilizes CMake's `FetchContent` feature instead.
+Change into the cloned directory with `cd CGLab1` before configuring. This repository does not contain any submodules, it utilizes CMake's `FetchContent` feature instead.
 
 <ins>**2. Configuring the project**</ins>
 
@@ -25,7 +27,7 @@ Run either one of the CMake lines to download dependencies and configure the pro
 
 ```bash
 cmake --preset debug      # for GNU/Linux (GCC/Clang)
-cmake --preset msvc-debug # for Windows (Visual Studio 2019)
+cmake --preset msvc-debug # for Windows (Visual Studio 2022)
 ```
 
 If you wish to build in `release` mode, change `debug` to `release`.
@@ -48,18 +50,4 @@ cmake --build build-release --parallel # for release
 
 ### Running
 
-`build-*` directory will contain the executable in one of the subdirectories after successful build.
-
-For `msvc-{debug|release}` builds output subdirectory is set to `Debug` or `Release` respectively.
-For other configurations output subdirectory is set to `vulkan-starter-app`.
-
-**Make sure your working directory is set to the project root!**
-Project root is where this README file resides. Otherwise, the
-code responsible for loading shaders or other resources from files will fail,
-because relative paths are used.
-
-### Compiling shaders
-
-`CMakeLists.txt` has a build recipe for compiling shader files
-along with an application. Look for a comment in this file to see
-how to compile your shaders.
+After building, run `lab1` through `lab4` from `build-release/bin` or `build-debug/bin`. Keep the SPIR-V files and texture next to the executables. CMake compiles the shaders as part of the build.
